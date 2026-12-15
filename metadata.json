@@ -1,0 +1,6 @@
+{
+  "name": "QuizMaster Pro",
+  "description": "Interactive educational quiz platform with 15 subject categories, timed quiz engine, global leaderboard, achievements, admin studio, and AI quiz generation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

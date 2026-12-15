@@ -1,0 +1,261 @@
+{
+  "entities": {
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Marker document granting platform administrator privileges to a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the admin user." },
+        "grantedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when admin access was granted." }
+      },
+      "required": ["userId", "grantedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, statistics, streaks, and unlocked achievements.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "bio": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "totalPoints": { "type": "integer" },
+        "quizzesAttempted": { "type": "integer" },
+        "quizzesCompleted": { "type": "integer" },
+        "bestScore": { "type": "integer" },
+        "averageScore": { "type": "number" },
+        "currentStreak": { "type": "integer" },
+        "longestStreak": { "type": "integer" },
+        "lastQuizDate": { "type": "string" },
+        "completedCategories": { "type": "array" },
+        "unlockedAchievements": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "totalPoints",
+        "quizzesAttempted",
+        "quizzesCompleted",
+        "bestScore",
+        "averageScore",
+        "currentStreak",
+        "longestStreak",
+        "completedCategories",
+        "unlockedAchievements",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII leaderboard ranking summary for a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "totalPoints": { "type": "integer" },
+        "quizzesCompleted": { "type": "integer" },
+        "currentStreak": { "type": "integer" },
+        "bestScore": { "type": "integer" },
+        "badgesCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "username",
+        "totalPoints",
+        "quizzesCompleted",
+        "currentStreak",
+        "bestScore",
+        "badgesCount",
+        "updatedAt"
+      ]
+    },
+    "Quiz": {
+      "title": "Quiz",
+      "description": "Quiz metadata for curated, admin-created, and AI-generated quizzes.",
+      "type": "object",
+      "properties": {
+        "creatorId": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["EASY", "MEDIUM", "HARD"] },
+        "durationMinutes": { "type": "integer" },
+        "totalMarks": { "type": "integer" },
+        "questionCount": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "dailyChallenge": { "type": "boolean" },
+        "aiGenerated": { "type": "boolean" },
+        "playCount": { "type": "integer" },
+        "ratingAvg": { "type": "number" },
+        "ratingCount": { "type": "integer" },
+        "thumbnailUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "creatorId",
+        "creatorName",
+        "title",
+        "description",
+        "category",
+        "difficulty",
+        "durationMinutes",
+        "totalMarks",
+        "questionCount",
+        "published",
+        "featured",
+        "dailyChallenge",
+        "aiGenerated",
+        "playCount",
+        "ratingAvg",
+        "ratingCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Individual question belonging to a quiz.",
+      "type": "object",
+      "properties": {
+        "quizId": { "type": "string" },
+        "creatorId": { "type": "string" },
+        "published": { "type": "boolean" },
+        "prompt": { "type": "string" },
+        "type": { "type": "string", "enum": ["MCQ", "TRUE_FALSE", "MULTI_SELECT"] },
+        "options": { "type": "array" },
+        "correctIndices": { "type": "array" },
+        "explanation": { "type": "string" },
+        "marks": { "type": "integer" },
+        "orderIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "quizId",
+        "creatorId",
+        "published",
+        "prompt",
+        "type",
+        "options",
+        "correctIndices",
+        "explanation",
+        "marks",
+        "orderIndex",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Immutable record of a completed quiz attempt and score.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "quizId": { "type": "string" },
+        "quizTitle": { "type": "string" },
+        "category": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "score": { "type": "integer" },
+        "totalMarks": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "incorrectCount": { "type": "integer" },
+        "unansweredCount": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "percentage": { "type": "integer" },
+        "timeTakenSeconds": { "type": "integer" },
+        "performanceLevel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "quizId",
+        "quizTitle",
+        "category",
+        "difficulty",
+        "score",
+        "totalMarks",
+        "correctCount",
+        "incorrectCount",
+        "unansweredCount",
+        "totalQuestions",
+        "percentage",
+        "timeTakenSeconds",
+        "performanceLevel",
+        "createdAt"
+      ]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "User-scoped notification for streaks, achievements, daily challenges, and updates.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string", "enum": ["DAILY_CHALLENGE", "NEW_QUIZ", "ACHIEVEMENT", "LEADERBOARD", "STREAK"] },
+        "read": { "type": "boolean" },
+        "actionQuizId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "type", "read", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Global platform announcement posted by administrators.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "authorId": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "authorId", "active", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Admin role assignment documents."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and progress metrics."
+    },
+    "/users/{userId}/quizAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Immutable quiz attempt history owned by the user."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "In-app notifications owned by the user."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII global leaderboard entries."
+    },
+    "/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/Quiz" },
+      "description": "Published, draft, and AI-generated quizzes."
+    },
+    "/quizzes/{quizId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Quiz questions subcollection with denormalized creatorId and published status."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Platform-wide announcements managed by admins."
+    }
+  }
+}
