@@ -55,6 +55,7 @@ import com.example.ui.components.RoyalCosmicBackground
 import com.example.ui.components.RoyalGradientButton
 import com.example.ui.theme.RoyalCardBorder
 import com.example.ui.theme.RoyalGold
+import kotlinx.coroutines.delay
 
 @Composable
 fun AuthScreen(
@@ -82,6 +83,24 @@ fun AuthScreen(
             },
             scope = scope
         )
+    }
+
+    // Watchdog guarantees UI never stays stuck on "Checking session..." or "Signing in with Google..."
+    LaunchedEffect(isCheckingSession) {
+        if (isCheckingSession) {
+            delay(10_000L)
+            isCheckingSession = false
+        }
+    }
+
+    LaunchedEffect(isLoading) {
+        if (isLoading) {
+            delay(50_000L)
+            isLoading = false
+            if (errorMessage == null) {
+                errorMessage = "Google Sign-In took too long to respond. Please tap Get Started to try again."
+            }
+        }
     }
 
     RoyalCosmicBackground(showFloatingMarks = true) {
@@ -184,6 +203,7 @@ fun AuthScreen(
                                 scope = scope,
                                 onAuthCancelled = {
                                     isLoading = false
+                                    errorMessage = "Google Sign-In was cancelled. Please select your Google account to continue."
                                 }
                             )
                         },

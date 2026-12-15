@@ -67,6 +67,10 @@ jobs:
             echo "::error::keytool was not found in the configured Java installation."
             exit 1
           fi
+          if [ ! -f ./debug.keystore ] && [ -f ./debug.keystore.base64 ]; then
+            base64 -d ./debug.keystore.base64 > ./debug.keystore
+            echo "Restored debug.keystore from debug.keystore.base64."
+          fi
           if [ ! -f ./debug.keystore ]; then
             "$KEYTOOL_BIN" -genkeypair -v \
               -keystore ./debug.keystore \
@@ -78,12 +82,14 @@ jobs:
               -keysize 2048 \
               -validity 10000 \
               -noprompt >/dev/null 2>&1
+            echo "Generated temporary debug.keystore."
           fi
           if [ ! -f ./debug.keystore ] || [ ! -s ./debug.keystore ]; then
             echo "::error::Temporary ./debug.keystore could not be created."
             exit 1
           fi
-          echo "Temporary debug keystore ready."
+          "$KEYTOOL_BIN" -list -keystore ./debug.keystore -alias androiddebugkey -storepass android | grep -E "SHA1|SHA256" || true
+          echo "Debug keystore ready."
 
       - name: Build debug APK
         run: gradle :app:assembleDebug --stacktrace --no-daemon

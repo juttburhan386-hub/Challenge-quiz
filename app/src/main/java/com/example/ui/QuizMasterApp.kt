@@ -49,6 +49,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -78,7 +79,6 @@ import com.example.data.AiQuizRepository
 import com.example.data.AppSettings
 import com.example.data.QuizRepository
 import com.example.data.SettingsRepository
-import com.example.firebase.authStateFlow
 import com.example.firebase.signOutUser
 import com.example.model.UserProfile
 import com.example.ui.components.QuizProLogoText
@@ -106,6 +106,7 @@ import com.example.viewmodel.QuizEngineState
 import com.example.viewmodel.QuizEngineViewModel
 import com.example.viewmodel.UiState
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -125,13 +126,21 @@ fun QuizMasterApp() {
     val settingsRepo = remember(context) { SettingsRepository(context.applicationContext) }
     val settings by settingsRepo.settingsFlow.collectAsStateWithLifecycle(initialValue = AppSettings())
 
-    val currentUser by remember { Firebase.auth.authStateFlow() }
-        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
 
     QuizMasterProTheme(themePreference = settings.themePreference) {
         val user = currentUser
         if (user == null) {
-            AuthScreen(onAuthSuccess = {})
+            AuthScreen(onAuthSuccess = {
+                currentUser = Firebase.auth.currentUser
+            })
         } else {
             key(user.uid) {
                 AuthenticatedAppShell(
