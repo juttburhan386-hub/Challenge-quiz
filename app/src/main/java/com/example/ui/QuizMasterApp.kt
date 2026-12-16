@@ -22,7 +22,7 @@ import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +54,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,20 +77,25 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
-import com.example.data.AiQuizRepository
 import com.example.data.AppSettings
 import com.example.data.QuizRepository
+import com.example.data.SeedCatalog
 import com.example.data.SettingsRepository
 import com.example.firebase.signOutUser
+import com.example.model.Difficulty
+import com.example.model.Question
+import com.example.model.Quiz
+import com.example.model.QuizPlayMode
 import com.example.model.UserProfile
+import com.example.ui.components.QuizLaunchSheet
 import com.example.ui.components.QuizProLogoText
 import com.example.ui.components.localizedStringsFor
 import com.example.ui.screens.AdminStudioScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CategoriesScreen
+import com.example.ui.screens.CustomQuizStudioScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.LeaderboardScreen
-import com.example.ui.screens.MyQuizzesAndAiScreen
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.QuizPlayScreen
@@ -100,7 +107,6 @@ import com.example.ui.theme.BrandSecondary
 import com.example.ui.theme.QuizMasterProTheme
 import com.example.ui.theme.RoyalGold
 import com.example.viewmodel.AdminStudioViewModel
-import com.example.viewmodel.AiGeneratorViewModel
 import com.example.viewmodel.MainAppViewModel
 import com.example.viewmodel.QuizEngineState
 import com.example.viewmodel.QuizEngineViewModel
@@ -117,7 +123,7 @@ private enum class MainTab {
 }
 
 private enum class OverlayScreen {
-    NONE, CATEGORIES, MY_QUIZZES_AI, PROFILE, QUIZ_PLAY, NOTIFICATIONS, ADMIN_STUDIO
+    NONE, CATEGORIES, CUSTOM_STUDIO, PROFILE, QUIZ_PLAY, NOTIFICATIONS, ADMIN_STUDIO
 }
 
 @Composable
@@ -191,25 +197,6 @@ private fun AuthenticatedAppShell(
         }
     )
 
-    val isAdmin by mainVm.isAdmin.collectAsStateWithLifecycle()
-
-    val aiVm: AiGeneratorViewModel = viewModel(
-        key = "ai_${uid}_$isAdmin",
-        factory = viewModelFactory {
-            initializer {
-                val app = checkNotNull(this[APPLICATION_KEY])
-                val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
-                AiGeneratorViewModel(
-                    aiRepository = AiQuizRepository(),
-                    quizRepository = QuizRepository(db),
-                    currentUserId = uid,
-                    creatorName = user.displayName ?: "Creator",
-                    isAdmin = isAdmin
-                )
-            }
-        }
-    )
-
     val adminVm: AdminStudioViewModel = viewModel(
         key = "admin_$uid",
         factory = viewModelFactory {
@@ -221,6 +208,7 @@ private fun AuthenticatedAppShell(
         }
     )
 
+    val isAdmin by mainVm.isAdmin.collectAsStateWithLifecycle()
     val profileState by mainVm.userProfile.collectAsStateWithLifecycle()
     val quizzesState by mainVm.quizzes.collectAsStateWithLifecycle()
     val filteredQuizzes by mainVm.filteredQuizzes.collectAsStateWithLifecycle()
@@ -234,12 +222,15 @@ private fun AuthenticatedAppShell(
     val actionBanner by mainVm.actionBanner.collectAsStateWithLifecycle()
 
     val engineState by quizEngineVm.state.collectAsStateWithLifecycle()
-    val aiState by aiVm.state.collectAsStateWithLifecycle()
     val adminEditorState by adminVm.editorState.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     var activeOverlay by rememberSaveable { mutableStateOf(OverlayScreen.NONE) }
     var pendingCategoryJump by rememberSaveable { mutableStateOf<String?>(null) }
+    var customStudioInitialTab by rememberSaveable { mutableIntStateOf(0) }
+
+    var pendingLaunchQuiz by remember { mutableStateOf<Quiz?>(null) }
+    var pendingLaunchCustomQuestions by remember { mutableStateOf<List<Question>?>(null) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
@@ -263,10 +254,57 @@ private fun AuthenticatedAppShell(
     val notifications = (notificationsState as? UiState.Success)?.data ?: emptyList()
     val unreadNotifs = notifications.count { !it.read }
     val strings = localizedStringsFor(settings.language)
-    val availablePoints = (profile.totalPoints - settings.spentRewardPoints).coerceAtLeast(0L)
+    val availablePoints = (profile.totalPoints + settings.bonusPoints - settings.spentRewardPoints).coerceAtLeast(0L)
+
+    val openQuizLaunchPicker: (Quiz, List<Question>?) -> Unit = { quiz, customQuestions ->
+        pendingLaunchQuiz = quiz
+        pendingLaunchCustomQuestions = customQuestions
+    }
+
+    val launchQuickRandomMix: () -> Unit = {
+        val pool = SeedCatalog.queryBankQuestions().shuffled().take(30)
+        val mixQuiz = Quiz(
+            id = "quick_random_mix_${System.currentTimeMillis()}",
+            title = "All-Subject Random Mix",
+            description = "Curated mix drawn from all 15 knowledge categories.",
+            category = "General Knowledge",
+            difficulty = Difficulty.MEDIUM.name,
+            questionCount = pool.size.toLong(),
+            durationMinutes = 15L,
+            totalMarks = pool.sumOf { it.marks },
+            builtIn = true,
+            published = true
+        )
+        openQuizLaunchPicker(mixQuiz, pool)
+    }
 
     val performSignOut = {
         signOutUser(credentialManager, scope)
+    }
+
+    pendingLaunchQuiz?.let { quizToLaunch ->
+        val customPool = pendingLaunchCustomQuestions
+        QuizLaunchSheet(
+            quiz = quizToLaunch,
+            defaultQuestionCount = settings.preferredQuestionCount,
+            onDismiss = {
+                pendingLaunchQuiz = null
+                pendingLaunchCustomQuestions = null
+            },
+            onLaunch = { chosenCount, playMode ->
+                pendingLaunchQuiz = null
+                pendingLaunchCustomQuestions = null
+                mainVm.setPreferredQuestionCount(chosenCount)
+                quizEngineVm.startQuiz(
+                    quiz = quizToLaunch,
+                    currentProfile = profile,
+                    customQuestions = customPool,
+                    questionLimit = chosenCount,
+                    playMode = playMode
+                )
+                activeOverlay = OverlayScreen.QUIZ_PLAY
+            }
+        )
     }
 
     // Full-screen Overlay / Drill-down Routing
@@ -276,6 +314,29 @@ private fun AuthenticatedAppShell(
                 is QuizEngineState.Completed -> {
                     QuizResultScreen(
                         result = eng.result,
+                        bookmarkedIds = settings.bookmarkedQuestionIds,
+                        onToggleBookmark = mainVm::toggleBookmarkQuestion,
+                        onPracticeMistakes = { wrongQuestions ->
+                            val drillQuiz = Quiz(
+                                id = "mistake_drill_${System.currentTimeMillis()}",
+                                title = "Mistake Practice: ${eng.result.quiz.title}",
+                                description = "Focused review of missed questions with instant explanations.",
+                                category = eng.result.quiz.category,
+                                difficulty = Difficulty.MEDIUM.name,
+                                questionCount = wrongQuestions.size.toLong(),
+                                durationMinutes = 10L,
+                                totalMarks = wrongQuestions.sumOf { it.marks },
+                                builtIn = true,
+                                published = true
+                            )
+                            quizEngineVm.startQuiz(
+                                quiz = drillQuiz,
+                                currentProfile = profile,
+                                customQuestions = wrongQuestions,
+                                questionLimit = wrongQuestions.size,
+                                playMode = QuizPlayMode.PRACTICE
+                            )
+                        },
                         onTryAgain = { quizEngineVm.retryQuiz(profile) },
                         onBackHome = {
                             quizEngineVm.resetToIdle()
@@ -288,7 +349,12 @@ private fun AuthenticatedAppShell(
                     QuizPlayScreen(
                         engineState = eng,
                         soundEnabled = settings.soundEffectsEnabled,
+                        bookmarkedIds = settings.bookmarkedQuestionIds,
                         onSelectOption = quizEngineVm::selectOption,
+                        onCheckPracticeAnswer = quizEngineVm::checkCurrentPracticeAnswer,
+                        onUseFiftyFifty = quizEngineVm::useFiftyFifty,
+                        onUseHint = quizEngineVm::useHint,
+                        onToggleBookmark = mainVm::toggleBookmarkQuestion,
                         onGoToQuestion = quizEngineVm::goToQuestion,
                         onNext = quizEngineVm::nextQuestion,
                         onPrevious = quizEngineVm::previousQuestion,
@@ -318,8 +384,16 @@ private fun AuthenticatedAppShell(
                     onSearchQueryChange = mainVm::updateSearchQuery,
                     onToggleDifficulty = mainVm::toggleDifficultyFilter,
                     onSelectSort = mainVm::setSortOption,
-                    onStartQuiz = { quiz ->
-                        quizEngineVm.startQuiz(quiz, profile)
+                    onStartQuiz = { quiz -> openQuizLaunchPicker(quiz, null) },
+                    onStartCategoryCustom = { quiz, questions, count, mode ->
+                        mainVm.setPreferredQuestionCount(count)
+                        quizEngineVm.startQuiz(
+                            quiz = quiz,
+                            currentProfile = profile,
+                            customQuestions = questions,
+                            questionLimit = count,
+                            playMode = mode
+                        )
                         activeOverlay = OverlayScreen.QUIZ_PLAY
                     }
                 )
@@ -327,27 +401,27 @@ private fun AuthenticatedAppShell(
             return
         }
 
-        OverlayScreen.MY_QUIZZES_AI -> {
+        OverlayScreen.CUSTOM_STUDIO -> {
             Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars)) {
-                MyQuizzesAndAiScreen(
+                CustomQuizStudioScreen(
                     currentUserId = uid,
                     isAdmin = isAdmin,
                     allQuizzes = allQuizzes,
-                    aiState = aiState,
-                    onGenerateAiQuiz = aiVm::generateQuiz,
-                    onUpdateDraftTitle = aiVm::updateDraftTitle,
-                    onUpdateDraftQuestion = aiVm::updateDraftQuestion,
-                    onRemoveDraftQuestion = aiVm::removeDraftQuestion,
-                    onSaveDraft = { publish -> aiVm.saveAndPublishDraft(publish) },
-                    onPlayDraft = { quiz, questions ->
-                        quizEngineVm.startQuiz(quiz, profile, customQuestions = questions)
+                    bookmarkedIds = settings.bookmarkedQuestionIds,
+                    initialTab = customStudioInitialTab,
+                    onLaunchCustomMix = { mixQuiz, questions, count, mode ->
+                        mainVm.setPreferredQuestionCount(count)
+                        quizEngineVm.startQuiz(
+                            quiz = mixQuiz,
+                            currentProfile = profile,
+                            customQuestions = questions,
+                            questionLimit = count,
+                            playMode = mode
+                        )
                         activeOverlay = OverlayScreen.QUIZ_PLAY
                     },
-                    onResetAi = aiVm::reset,
-                    onStartQuiz = { quiz ->
-                        quizEngineVm.startQuiz(quiz, profile)
-                        activeOverlay = OverlayScreen.QUIZ_PLAY
-                    },
+                    onToggleBookmark = mainVm::toggleBookmarkQuestion,
+                    onStartQuiz = { quiz -> openQuizLaunchPicker(quiz, null) },
                     onOpenAdminStudio = {
                         if (isAdmin) activeOverlay = OverlayScreen.ADMIN_STUDIO
                     },
@@ -384,8 +458,7 @@ private fun AuthenticatedAppShell(
                 onLaunchQuizById = { targetQuizId ->
                     val target = allQuizzes.find { it.id == targetQuizId }
                     if (target != null) {
-                        quizEngineVm.startQuiz(target, profile)
-                        activeOverlay = OverlayScreen.QUIZ_PLAY
+                        openQuizLaunchPicker(target, null)
                     }
                 },
                 onBack = { activeOverlay = OverlayScreen.NONE }
@@ -433,7 +506,7 @@ private fun AuthenticatedAppShell(
                     QuizProLogoText(fontSizeSp = 24f)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "${profile.displayName} • ${profile.totalPoints} pts",
+                        text = "${profile.displayName} • ${profile.totalPoints + settings.bonusPoints} pts",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -452,7 +525,7 @@ private fun AuthenticatedAppShell(
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
                 NavigationDrawerItem(
-                    label = { Text("All 15 Categories") },
+                    label = { Text("All 15 Categories (${SeedCatalog.totalCuratedQuestionsCount}+ Qs)") },
                     icon = { Icon(Icons.Rounded.Category, contentDescription = null) },
                     selected = false,
                     onClick = {
@@ -463,12 +536,24 @@ private fun AuthenticatedAppShell(
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
                 NavigationDrawerItem(
-                    label = { Text("AI Quiz Generator & My Quizzes") },
-                    icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+                    label = { Text("Custom Quiz Builder") },
+                    icon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
                     selected = false,
                     onClick = {
                         scope.launch { drawerState.close() }
-                        activeOverlay = OverlayScreen.MY_QUIZZES_AI
+                        customStudioInitialTab = 0
+                        activeOverlay = OverlayScreen.CUSTOM_STUDIO
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+                NavigationDrawerItem(
+                    label = { Text("Saved Bookmarks (${settings.bookmarkedQuestionIds.size})") },
+                    icon = { Icon(Icons.Rounded.Bookmark, contentDescription = null) },
+                    selected = false,
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        customStudioInitialTab = 1
+                        activeOverlay = OverlayScreen.CUSTOM_STUDIO
                     },
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
@@ -640,13 +725,15 @@ private fun AuthenticatedAppShell(
                                         attempts = attempts,
                                         announcements = announcements,
                                         unreadNotificationsCount = unreadNotifs,
+                                        bookmarkedCount = settings.bookmarkedQuestionIds.size,
+                                        lastDailyBonusDate = settings.lastDailyBonusDate,
+                                        bonusPoints = settings.bonusPoints,
                                         searchQuery = searchQuery,
                                         strings = strings,
                                         onSearchQueryChange = mainVm::updateSearchQuery,
-                                        onStartQuiz = { quiz ->
-                                            quizEngineVm.startQuiz(quiz, profile)
-                                            activeOverlay = OverlayScreen.QUIZ_PLAY
-                                        },
+                                        onStartQuiz = { quiz -> openQuizLaunchPicker(quiz, null) },
+                                        onStartQuickMix = launchQuickRandomMix,
+                                        onClaimDailyBonus = mainVm::claimDailyBonus,
                                         onOpenMenu = { scope.launch { drawerState.open() } },
                                         onOpenNotifications = { activeOverlay = OverlayScreen.NOTIFICATIONS },
                                         onOpenCategories = {
@@ -657,7 +744,14 @@ private fun AuthenticatedAppShell(
                                             pendingCategoryJump = catName
                                             activeOverlay = OverlayScreen.CATEGORIES
                                         },
-                                        onOpenAiGenerator = { activeOverlay = OverlayScreen.MY_QUIZZES_AI },
+                                        onOpenCustomQuizStudio = {
+                                            customStudioInitialTab = 0
+                                            activeOverlay = OverlayScreen.CUSTOM_STUDIO
+                                        },
+                                        onOpenBookmarks = {
+                                            customStudioInitialTab = 1
+                                            activeOverlay = OverlayScreen.CUSTOM_STUDIO
+                                        },
                                         onOpenProfile = { activeOverlay = OverlayScreen.PROFILE }
                                     )
                                 }

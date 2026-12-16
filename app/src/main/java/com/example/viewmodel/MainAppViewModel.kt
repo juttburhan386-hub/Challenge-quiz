@@ -222,6 +222,31 @@ class MainAppViewModel(
         }
     }
 
+    fun claimDailyBonus() {
+        viewModelScope.launch {
+            val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            val claimed = settingsRepository.claimDailyBonus(today, 50L)
+            _actionBanner.value = if (claimed) {
+                "Daily Chest claimed! +50 Bonus Coins added to Rewards."
+            } else {
+                "You already claimed today's bonus chest. Come back tomorrow!"
+            }
+        }
+    }
+
+    fun toggleBookmarkQuestion(questionId: String) {
+        viewModelScope.launch {
+            val added = settingsRepository.toggleBookmarkQuestion(questionId)
+            _actionBanner.value = if (added) "Question saved to Bookmarks" else "Removed from Bookmarks"
+        }
+    }
+
+    fun setPreferredQuestionCount(count: Int) {
+        viewModelScope.launch {
+            settingsRepository.setPreferredQuestionCount(count)
+        }
+    }
+
     private suspend fun <T> kotlinx.coroutines.flow.FlowCollector<UiState<T>>.emitStreamError(
         error: Throwable,
         fallback: String

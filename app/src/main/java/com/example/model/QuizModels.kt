@@ -65,6 +65,11 @@ enum class SortOption(val label: String) {
     HIGHEST_RATED("Highest Rated")
 }
 
+enum class QuizPlayMode(val label: String) {
+    TIMED("Timed Challenge"),
+    PRACTICE("Practice Mode")
+}
+
 data class QuizCategoryMeta(
     val name: String,
     val description: String,

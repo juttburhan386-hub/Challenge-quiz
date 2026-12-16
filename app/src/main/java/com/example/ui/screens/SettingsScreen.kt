@@ -275,7 +275,7 @@ fun SettingsScreen(
                                         type = "text/plain"
                                         putExtra(
                                             Intent.EXTRA_TEXT,
-                                            "Challenge yourself on QuizMaster Pro — 15 subjects, AI Quiz Generator, and global leaderboards!"
+                                            "Challenge yourself on QuizMaster Pro — 15 subjects, 300+ curated questions, custom quiz builder, and global leaderboards!"
                                         )
                                     }
                                     context.startActivity(Intent.createChooser(intent, "Share QuizMaster Pro"))
@@ -288,7 +288,7 @@ fun SettingsScreen(
                                 title = "About App",
                                 onClick = {
                                     legalDialogTitle = "About QuizMaster Pro"
-                                    legalDialogBody = "QuizMaster Pro is an intelligent, cloud-synced learning platform offering 15 academic categories, live global leaderboards, rewards, and Gemini-powered quiz generation."
+                                    legalDialogBody = "QuizMaster Pro is an interactive, cloud-synced learning platform offering 15 academic categories, 300+ verified questions, custom quiz lengths, practice mode with instant explanations, lifelines, rewards, and live global leaderboards."
                                 }
                             )
                             SettingsDivider()

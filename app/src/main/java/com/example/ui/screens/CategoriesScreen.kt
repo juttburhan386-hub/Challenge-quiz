@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.FilterChip
@@ -37,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,18 +52,24 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.SeedCatalog
 import com.example.model.Difficulty
+import com.example.model.Question
 import com.example.model.Quiz
 import com.example.model.QuizCategories
 import com.example.model.QuizCategoryMeta
+import com.example.model.QuizPlayMode
 import com.example.model.SortOption
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.QuizCard
 import com.example.ui.components.RoyalCard
 import com.example.ui.components.RoyalCosmicBackground
+import com.example.ui.components.RoyalGradientButton
 import com.example.ui.theme.BrandSecondary
 import com.example.ui.theme.RoyalCardBorder
+import com.example.ui.theme.RoyalGold
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoriesScreen(
     allQuizzes: List<Quiz>,
@@ -73,7 +83,8 @@ fun CategoriesScreen(
     onSearchQueryChange: (String) -> Unit,
     onToggleDifficulty: (Difficulty?) -> Unit,
     onSelectSort: (SortOption) -> Unit,
-    onStartQuiz: (Quiz) -> Unit
+    onStartQuiz: (Quiz) -> Unit,
+    onStartCategoryCustom: (Quiz, List<Question>, Int, QuizPlayMode) -> Unit
 ) {
     var activeCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
@@ -92,6 +103,15 @@ fun CategoriesScreen(
             val categoryQuizzes = filteredQuizzes.filter {
                 it.category.equals(activeCategoryName, ignoreCase = true)
             }
+            val bankPool = remember(activeCategoryName, selectedDifficulty) {
+                SeedCatalog.queryBankQuestions(
+                    categories = setOf(activeCategoryName!!),
+                    difficulty = selectedDifficulty
+                )
+            }
+            var quickCount by rememberSaveable(activeCategoryName) { mutableStateOf(10) }
+            val safeMax = bankPool.size.coerceAtLeast(1)
+            val effectiveCount = quickCount.coerceIn(1, safeMax)
 
             Column(modifier = Modifier.fillMaxSize()) {
                 Box(
@@ -124,7 +144,7 @@ fun CategoriesScreen(
                                 color = Color.White
                             )
                             Text(
-                                text = categoryMeta.description,
+                                text = "${SeedCatalog.questionCountForCategory(categoryMeta.name)} Questions • ${categoryMeta.description}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.9f),
                                 maxLines = 1,
@@ -149,20 +169,115 @@ fun CategoriesScreen(
                     onSelectSort = onSelectSort
                 )
 
-                if (categoryQuizzes.isEmpty()) {
-                    EmptyStateView(
-                        icon = Icons.Rounded.SearchOff,
-                        title = "No matching quizzes",
-                        subtitle = "Adjust difficulty filters or try another keyword."
-                    )
-                } else {
-                    LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    // Quick Practice Launcher for exact selected question count in this category
+                    if (bankPool.isNotEmpty()) {
+                        item {
+                            RoyalCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(16.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Quick ${categoryMeta.name} Practice",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "${bankPool.size} Qs matching filter",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = RoyalGold,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        listOf(5, 10, 15, bankPool.size)
+                                            .filter { it <= bankPool.size }
+                                            .distinct()
+                                            .forEach { cnt ->
+                                                FilterChip(
+                                                    selected = effectiveCount == cnt,
+                                                    onClick = { quickCount = cnt },
+                                                    label = {
+                                                        Text(if (cnt == bankPool.size) "All ($cnt)" else "$cnt Qs")
+                                                    }
+                                                )
+                                            }
+                                    }
+
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        RoyalGradientButton(
+                                            onClick = {
+                                                val q = Quiz(
+                                                    id = "cat_practice_${categoryMeta.name.lowercase().replace(" ", "_")}",
+                                                    creatorName = "QuizMaster",
+                                                    title = "${categoryMeta.name} ($effectiveCount Qs)",
+                                                    description = "Custom $effectiveCount-question session in ${categoryMeta.name}",
+                                                    category = categoryMeta.name,
+                                                    difficulty = (selectedDifficulty ?: Difficulty.MEDIUM).name,
+                                                    questionCount = effectiveCount.toLong(),
+                                                    builtIn = true
+                                                )
+                                                onStartCategoryCustom(q, bankPool, effectiveCount, QuizPlayMode.TIMED)
+                                            },
+                                            height = 46.dp,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Timed ($effectiveCount)", fontWeight = FontWeight.Bold)
+                                        }
+
+                                        RoyalGradientButton(
+                                            onClick = {
+                                                val q = Quiz(
+                                                    id = "cat_untimed_${categoryMeta.name.lowercase().replace(" ", "_")}",
+                                                    creatorName = "QuizMaster",
+                                                    title = "${categoryMeta.name} Practice ($effectiveCount Qs)",
+                                                    description = "Untimed instant-explanation practice in ${categoryMeta.name}",
+                                                    category = categoryMeta.name,
+                                                    difficulty = (selectedDifficulty ?: Difficulty.MEDIUM).name,
+                                                    questionCount = effectiveCount.toLong(),
+                                                    builtIn = true
+                                                )
+                                                onStartCategoryCustom(q, bankPool, effectiveCount, QuizPlayMode.PRACTICE)
+                                            },
+                                            isGold = true,
+                                            height = 46.dp,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Practice ($effectiveCount)", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (categoryQuizzes.isEmpty()) {
+                        item {
+                            EmptyStateView(
+                                icon = Icons.Rounded.SearchOff,
+                                title = "No matching quizzes",
+                                subtitle = "Use Quick Practice above or reset difficulty filters."
+                            )
+                        }
+                    } else {
                         items(categoryQuizzes, key = { it.id }) { quiz ->
-                            QuizCard(quiz = quiz, startLabel = "Start Quiz", onStartQuiz = onStartQuiz)
+                            QuizCard(quiz = quiz, startLabel = "Choose & Play", onStartQuiz = onStartQuiz)
                         }
                     }
                 }
@@ -181,7 +296,6 @@ fun CategoriesScreen(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Bar matching Mockup Screen 3: [<-] Categories [Search]
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -201,11 +315,18 @@ fun CategoriesScreen(
                     Spacer(Modifier.width(48.dp))
                 }
 
-                Text(
-                    text = "Categories",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Categories",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "15 Subjects • ${SeedCatalog.totalCuratedQuestionsCount}+ Questions",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = RoyalGold
+                    )
+                }
 
                 IconButton(
                     onClick = {
@@ -258,10 +379,12 @@ fun CategoriesScreen(
                     .testTag("categories_list")
             ) {
                 items(matchingCategories, key = { it.name }) { meta ->
-                    val count = allQuizzes.count { it.published && it.category.equals(meta.name, ignoreCase = true) }
+                    val questionTotal = SeedCatalog.questionCountForCategory(meta.name)
+                    val quizCount = allQuizzes.count { it.published && it.category.equals(meta.name, ignoreCase = true) }
                     CategoryListRow(
                         meta = meta,
-                        quizCount = count,
+                        questionTotal = questionTotal,
+                        quizCount = quizCount,
                         onClick = { activeCategoryName = meta.name }
                     )
                 }
@@ -276,7 +399,7 @@ fun CategoriesScreen(
                         )
                     }
                     items(filteredQuizzes.take(8), key = { "match_${it.id}" }) { quiz ->
-                        QuizCard(quiz = quiz, startLabel = "Start Quiz", onStartQuiz = onStartQuiz)
+                        QuizCard(quiz = quiz, startLabel = "Choose & Play", onStartQuiz = onStartQuiz)
                     }
                 }
 
@@ -289,6 +412,7 @@ fun CategoriesScreen(
 @Composable
 private fun CategoryListRow(
     meta: QuizCategoryMeta,
+    questionTotal: Int,
     quizCount: Int,
     onClick: () -> Unit
 ) {
@@ -347,7 +471,7 @@ private fun CategoryListRow(
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text(
-                    text = "$quizCount",
+                    text = if (questionTotal > 0) "$questionTotal Qs" else "$quizCount",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold,

@@ -23,19 +23,24 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -57,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.data.SeedCatalog
 import com.example.model.Announcement
 import com.example.model.Quiz
 import com.example.model.QuizAttempt
@@ -75,7 +81,10 @@ import com.example.ui.theme.BrandPrimary
 import com.example.ui.theme.BrandSecondary
 import com.example.ui.theme.RoyalCardBorder
 import com.example.ui.theme.RoyalGold
-import com.example.ui.theme.RoyalPurpleButton
+import com.example.ui.theme.SuccessGreen
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private data class HomeQuickCategory(
     val categoryKey: String,
@@ -100,15 +109,21 @@ fun HomeDashboardScreen(
     attempts: List<QuizAttempt>,
     announcements: List<Announcement>,
     unreadNotificationsCount: Int,
+    bookmarkedCount: Int,
+    lastDailyBonusDate: String?,
+    bonusPoints: Long,
     searchQuery: String,
     strings: AppStrings,
     onSearchQueryChange: (String) -> Unit,
     onStartQuiz: (Quiz) -> Unit,
+    onStartQuickMix: () -> Unit,
+    onClaimDailyBonus: () -> Unit,
     onOpenMenu: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenCategories: () -> Unit,
     onOpenCategory: (String) -> Unit,
-    onOpenAiGenerator: () -> Unit,
+    onOpenCustomQuizStudio: () -> Unit,
+    onOpenBookmarks: () -> Unit,
     onOpenProfile: () -> Unit
 ) {
     val publishedQuizzes = remember(quizzes) { quizzes.filter { it.published } }
@@ -138,17 +153,21 @@ fun HomeDashboardScreen(
         }
     }
 
-    val userLevel = 1L + (profile.totalPoints / 250L)
+    val totalDisplayPoints = profile.totalPoints + bonusPoints
+    val userLevel = 1L + (totalDisplayPoints / 250L)
+    val xpInLevel = (totalDisplayPoints % 250L).toFloat() / 250f
+    val todayDate = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()) }
+    val isDailyClaimed = lastDailyBonusDate == todayDate
 
     RoyalCosmicBackground {
         LazyColumn(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("home_dashboard_list")
         ) {
-            // 1. Top Header Bar matching mockup: [≡] [Quiz Pro] [🔔]
+            // 1. Top Header Bar: [≡] [Quiz Pro] [🔔]
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -196,7 +215,7 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // 2. Profile + Points Summary Row (Avatar + Name + Level | Star + Points)
+            // 2. Profile + XP Level Progress + Points Card
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -206,7 +225,7 @@ fun HomeDashboardScreen(
                         onClick = onOpenProfile,
                         modifier = Modifier
                             .weight(1f)
-                            .height(82.dp)
+                            .height(88.dp)
                             .testTag("home_profile_card")
                     ) {
                         Row(
@@ -251,30 +270,51 @@ fun HomeDashboardScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(Modifier.height(2.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Star,
-                                        contentDescription = null,
-                                        tint = RoyalGold,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.height(3.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Star,
+                                            contentDescription = null,
+                                            tint = RoyalGold,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = "Lvl $userLevel",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = RoyalGold,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                     Text(
-                                        text = "Level $userLevel",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = FontWeight.Medium
+                                        text = "${totalDisplayPoints % 250}/250 XP",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                                Spacer(Modifier.height(4.dp))
+                                LinearProgressIndicator(
+                                    progress = { xpInLevel.coerceIn(0.06f, 1f) },
+                                    color = RoyalGold,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                )
                             }
                         }
                     }
 
                     RoyalCard(
                         modifier = Modifier
-                            .width(108.dp)
-                            .height(82.dp)
+                            .width(106.dp)
+                            .height(88.dp)
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -290,14 +330,14 @@ fun HomeDashboardScreen(
                                 modifier = Modifier.size(22.dp)
                             )
                             Text(
-                                text = "${profile.totalPoints}",
+                                text = "$totalDisplayPoints",
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1
                             )
                             Text(
-                                text = "Points",
+                                text = "Coins",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -306,7 +346,7 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // 3. Hero Banner Card ("Play Quiz • Win Rewards")
+            // 3. Hero Banner Card ("Play Quiz • Pick Your Questions")
             if (dailyQuiz != null) {
                 item {
                     Surface(
@@ -333,28 +373,35 @@ fun HomeDashboardScreen(
                                         )
                                     )
                                 )
-                                .padding(horizontal = 18.dp, vertical = 18.dp)
+                                .padding(horizontal = 18.dp, vertical = 16.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                GoldenTrophyArtwork(size = 86.dp, showLaurel = true)
+                                GoldenTrophyArtwork(size = 84.dp, showLaurel = true)
                                 Spacer(Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
+                                    Surface(
+                                        color = Color.White.copy(alpha = 0.16f),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "${SeedCatalog.totalCuratedQuestionsCount}+ QUESTIONS READY",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = RoyalGold,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                    Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = "Play Quiz",
-                                        style = MaterialTheme.typography.headlineMedium,
+                                        text = "Play Quiz & Win",
+                                        style = MaterialTheme.typography.headlineSmall,
                                         color = Color.White,
                                         fontWeight = FontWeight.ExtraBold
                                     )
-                                    Text(
-                                        text = "Win Rewards",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = RoyalGold,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.height(6.dp))
+                                    Spacer(Modifier.height(2.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
                                             imageVector = Icons.Rounded.PlayArrow,
@@ -364,7 +411,7 @@ fun HomeDashboardScreen(
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Text(
-                                            text = "Daily: ${dailyQuiz.title}",
+                                            text = "Daily: ${dailyQuiz.title} (${dailyQuiz.questionCount} Qs)",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = Color(0xFFE0E7FF),
                                             maxLines = 1,
@@ -378,7 +425,106 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // 4. Select Category 3x2 Colorful Grid + "See All ->"
+            // 4. Daily Bonus Chest + Quick Random Mix Row
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDailyClaimed) SuccessGreen.copy(alpha = 0.45f) else RoyalGold.copy(alpha = 0.65f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable(enabled = !isDailyClaimed) { onClaimDailyBonus() }
+                            .testTag("home_daily_bonus_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .background(
+                                    Brush.linearGradient(
+                                        if (isDailyClaimed) {
+                                            listOf(Color(0xFF064E3B), Color(0xFF047857))
+                                        } else {
+                                            listOf(Color(0xFF451A03), Color(0xFF78350F))
+                                        }
+                                    )
+                                )
+                                .padding(horizontal = 12.dp, vertical = 12.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isDailyClaimed) Icons.Rounded.CheckCircle else Icons.Rounded.CardGiftcard,
+                                contentDescription = null,
+                                tint = if (isDailyClaimed) SuccessGreen else RoyalGold,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = if (isDailyClaimed) "Daily Claimed" else "Daily Gift +50",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (isDailyClaimed) "Come back tomorrow" else "Tap to collect coins",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.85f)
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, BrandAccent.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onStartQuickMix() }
+                            .testTag("home_quick_mix_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFF0C4A6E), Color(0xFF1E3A8A))
+                                    )
+                                )
+                                .padding(horizontal = 12.dp, vertical = 12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shuffle,
+                                contentDescription = null,
+                                tint = Color(0xFF38BDF8),
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Quick Mix",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "All 15 subjects shuffle",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFBAE6FD)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Select Category 3x2 Colorful Grid + Question Count Badges
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
@@ -400,22 +546,21 @@ fun HomeDashboardScreen(
                                 .testTag("home_see_all_categories")
                         ) {
                             Text(
-                                text = "See All",
+                                text = "All 15 Subjects",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = RoyalGold,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(Modifier.width(4.dp))
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                 contentDescription = "See all categories",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = RoyalGold,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                     }
 
-                    // 2 Rows of 3 vibrant category tiles
                     HomeTileCategories.chunked(3).forEach { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -423,33 +568,51 @@ fun HomeDashboardScreen(
                         ) {
                             rowItems.forEach { tile ->
                                 val meta = QuizCategories.metaFor(tile.categoryKey)
+                                val qCount = SeedCatalog.questionCountForCategory(tile.categoryKey)
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(108.dp)
+                                        .height(114.dp)
                                         .clip(RoundedCornerShape(18.dp))
                                         .clickable { onOpenCategory(tile.categoryKey) }
                                         .testTag("home_cat_${tile.categoryKey.lowercase().replace(" ", "_")}")
                                 ) {
                                     Box(
-                                        contentAlignment = Alignment.Center,
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .background(Brush.verticalGradient(listOf(tile.topColor, tile.bottomColor)))
                                             .padding(10.dp)
                                     ) {
+                                        Surface(
+                                            color = Color.Black.copy(alpha = 0.25f),
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier.align(Alignment.TopEnd)
+                                        ) {
+                                            Text(
+                                                text = "$qCount Qs",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 10.sp,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center
+                                            verticalArrangement = Arrangement.Center,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(top = 8.dp)
                                         ) {
                                             Icon(
                                                 imageVector = meta.icon,
                                                 contentDescription = tile.categoryKey,
                                                 tint = Color.White,
-                                                modifier = Modifier.size(34.dp)
+                                                modifier = Modifier.size(32.dp)
                                             )
-                                            Spacer(Modifier.height(8.dp))
+                                            Spacer(Modifier.height(6.dp))
                                             Text(
                                                 text = tile.displayLabel,
                                                 style = MaterialTheme.typography.labelLarge,
@@ -468,7 +631,7 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // 5. Search Bar + Streak Pill Row
+            // 6. Search Bar
             item {
                 OutlinedTextField(
                     value = searchQuery,
@@ -521,7 +684,7 @@ fun HomeDashboardScreen(
                     }
                 }
             } else {
-                // 6. Announcements (if any)
+                // 7. Announcements (if any)
                 if (announcements.isNotEmpty()) {
                     val latest = announcements.first()
                     item {
@@ -556,19 +719,24 @@ fun HomeDashboardScreen(
                     }
                 }
 
-                // 7. Quick Stats & AI Quiz Generator Card
+                // 8. Streak Card & Custom Quiz Studio CTA (replaces AI Generator)
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        RoyalCard(modifier = Modifier.weight(1f)) {
+                        RoyalCard(
+                            onClick = onOpenBookmarks,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_bookmarks_card")
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.padding(14.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.LocalFireDepartment,
+                                    imageVector = if (bookmarkedCount > 0) Icons.Rounded.Bookmark else Icons.Rounded.LocalFireDepartment,
                                     contentDescription = null,
                                     tint = RoyalGold,
                                     modifier = Modifier.size(28.dp)
@@ -581,7 +749,7 @@ fun HomeDashboardScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "${profile.quizzesCompleted} quizzes completed",
+                                        text = if (bookmarkedCount > 0) "$bookmarkedCount saved Qs" else "${profile.quizzesCompleted} quizzes done",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -591,41 +759,41 @@ fun HomeDashboardScreen(
 
                         Surface(
                             shape = RoundedCornerShape(18.dp),
-                            border = BorderStroke(1.dp, BrandAccent.copy(alpha = 0.55f)),
+                            border = BorderStroke(1.dp, BrandSecondary.copy(alpha = 0.65f)),
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(18.dp))
-                                .clickable { onOpenAiGenerator() }
-                                .testTag("home_ai_generator_cta")
+                                .clickable { onOpenCustomQuizStudio() }
+                                .testTag("home_custom_studio_cta")
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .background(
                                         Brush.linearGradient(
-                                            listOf(Color(0xFF1E1B4B), Color(0xFF312E81))
+                                            listOf(Color(0xFF1E1B4B), Color(0xFF4C1D95))
                                         )
                                     )
                                     .padding(14.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    imageVector = Icons.Rounded.Tune,
                                     contentDescription = null,
-                                    tint = BrandAccent,
+                                    tint = RoyalGold,
                                     modifier = Modifier.size(26.dp)
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = "AI Generator",
+                                        text = "Custom Quiz",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = Color.White,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Create quiz with AI",
+                                        text = "Pick Q count & topics",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFC7D2FE)
+                                        color = Color(0xFFE0E7FF)
                                     )
                                 }
                             }
@@ -633,7 +801,7 @@ fun HomeDashboardScreen(
                     }
                 }
 
-                // 8. Recently Played / Continue Learning
+                // 9. Continue Learning
                 if (recentlyPlayed.isNotEmpty()) {
                     item {
                         SectionHeaderRow(title = "Continue Learning", actionText = "All", onAction = onOpenCategories)
@@ -643,7 +811,7 @@ fun HomeDashboardScreen(
                             items(recentlyPlayed, key = { "recent_${it.id}" }) { quiz ->
                                 QuizCard(
                                     quiz = quiz,
-                                    startLabel = "Resume",
+                                    startLabel = "Play",
                                     onStartQuiz = onStartQuiz,
                                     modifier = Modifier.width(280.dp)
                                 )
@@ -652,10 +820,10 @@ fun HomeDashboardScreen(
                     }
                 }
 
-                // 9. Featured Quizzes
+                // 10. Featured Quizzes
                 if (featuredQuizzes.isNotEmpty()) {
                     item {
-                        SectionHeaderRow(title = "Featured Quizzes", actionText = "Explore", onAction = onOpenCategories)
+                        SectionHeaderRow(title = "Featured Subjects", actionText = "Explore", onAction = onOpenCategories)
                     }
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -671,12 +839,12 @@ fun HomeDashboardScreen(
                     }
                 }
 
-                // 10. Progress Chart
+                // 11. Progress Chart
                 item {
                     ProgressBarChart(attempts = attempts)
                 }
 
-                // 11. Popular Quizzes
+                // 12. Popular Quizzes
                 item {
                     SectionHeaderRow(title = "Popular Quizzes", actionText = "View All", onAction = onOpenCategories)
                 }

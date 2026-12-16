@@ -22,15 +22,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -49,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.Question
 import com.example.model.QuestionReviewItem
 import com.example.model.QuizSessionResult
 import com.example.ui.components.AnimatedScoreCircle
@@ -67,6 +72,9 @@ import com.example.ui.theme.WarningAmber
 @Composable
 fun QuizResultScreen(
     result: QuizSessionResult,
+    bookmarkedIds: Set<String>,
+    onToggleBookmark: (String) -> Unit,
+    onPracticeMistakes: (List<Question>) -> Unit,
     onTryAgain: () -> Unit,
     onBackHome: () -> Unit
 ) {
@@ -78,6 +86,9 @@ fun QuizResultScreen(
     val timeMins = result.timeTakenSeconds / 60
     val timeSecs = result.timeTakenSeconds % 60
     val timeLabel = String.format("%02d:%02d", timeMins, timeSecs)
+    val wrongQuestions = remember(result) {
+        result.reviewItems.filter { !it.isCorrect }.map { it.question }
+    }
 
     RoyalCosmicBackground(showFloatingMarks = true) {
         Box(
@@ -94,7 +105,6 @@ fun QuizResultScreen(
                     .widthIn(max = 720.dp)
                     .fillMaxSize()
             ) {
-                // 1. Trophy Celebration + Gold Ribbon "Quiz Completed!" + Score Card
                 item {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -104,7 +114,6 @@ fun QuizResultScreen(
 
                         Spacer(Modifier.height(10.dp))
 
-                        // Gold Ribbon Banner matching mockup
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = Color.Transparent,
@@ -227,12 +236,30 @@ fun QuizResultScreen(
                     }
                 }
 
-                // 2. Primary Action Buttons matching Mockup: [Play Again ↻] & [Home 🏠] + Review / Share
                 item {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        if (wrongQuestions.isNotEmpty()) {
+                            RoyalGradientButton(
+                                onClick = { onPracticeMistakes(wrongQuestions) },
+                                isGold = true,
+                                height = 52.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("result_practice_mistakes_button")
+                            ) {
+                                Icon(Icons.Rounded.School, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "Practice Mistakes (${wrongQuestions.size} Qs)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
                         RoyalGradientButton(
                             onClick = onTryAgain,
                             height = 54.dp,
@@ -309,7 +336,6 @@ fun QuizResultScreen(
                     }
                 }
 
-                // 3. Detailed Explanations Review
                 if (showReview) {
                     item {
                         Text(
@@ -320,7 +346,12 @@ fun QuizResultScreen(
                         )
                     }
                     itemsIndexed(result.reviewItems, key = { idx, _ -> "rev_$idx" }) { idx, item ->
-                        ReviewQuestionCard(index = idx, item = item)
+                        ReviewQuestionCard(
+                            index = idx,
+                            item = item,
+                            isBookmarked = item.question.id in bookmarkedIds,
+                            onToggleBookmark = { onToggleBookmark(item.question.id) }
+                        )
                     }
                 }
             }
@@ -331,7 +362,9 @@ fun QuizResultScreen(
 @Composable
 private fun ReviewQuestionCard(
     index: Int,
-    item: QuestionReviewItem
+    item: QuestionReviewItem,
+    isBookmarked: Boolean,
+    onToggleBookmark: () -> Unit
 ) {
     val statusColor = when {
         item.isUnanswered -> WarningAmber
@@ -346,22 +379,35 @@ private fun ReviewQuestionCard(
 
     RoyalCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(statusIcon, contentDescription = null, tint = statusColor)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Question ${index + 1} • " + when {
-                        item.isUnanswered -> "Unanswered"
-                        item.isCorrect -> "Correct"
-                        else -> "Incorrect"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = statusColor,
-                    fontWeight = FontWeight.Bold
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(statusIcon, contentDescription = null, tint = statusColor)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Question ${index + 1} • " + when {
+                            item.isUnanswered -> "Unanswered"
+                            item.isCorrect -> "Correct"
+                            else -> "Incorrect"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = statusColor,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                IconButton(onClick = onToggleBookmark) {
+                    Icon(
+                        imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        contentDescription = "Bookmark question",
+                        tint = if (isBookmarked) RoyalGold else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
 
             Text(
                 text = item.question.prompt,

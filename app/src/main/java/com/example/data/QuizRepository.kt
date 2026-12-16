@@ -154,7 +154,7 @@ class QuizRepository(
                 mapOf(
                     "userId" to uid,
                     "title" to "Welcome to QuizMaster Pro!",
-                    "message" to "Explore 15 subjects, climb the global leaderboard, or generate custom quizzes with AI.",
+                    "message" to "Explore 15 subjects with 330+ curated questions, pick how many questions to play, and climb the global leaderboard!",
                     "type" to NotificationType.NEW_QUIZ.name,
                     "read" to false,
                     "createdAt" to FieldValue.serverTimestamp(),
@@ -287,8 +287,15 @@ class QuizRepository(
     private fun mergeWithCuratedQuizzes(remote: List<Quiz>): List<Quiz> {
         val byId = remote.associateBy { it.id }.toMutableMap()
         SeedCatalog.curatedQuizzes.forEach { curated ->
-            if (!byId.containsKey(curated.id)) {
+            val existing = byId[curated.id]
+            if (existing == null) {
                 byId[curated.id] = curated
+            } else if (curated.questionCount > existing.questionCount) {
+                byId[curated.id] = existing.copy(
+                    questionCount = curated.questionCount,
+                    totalMarks = curated.totalMarks,
+                    durationMinutes = curated.durationMinutes
+                )
             }
         }
         return byId.values.sortedWith(
@@ -300,6 +307,7 @@ class QuizRepository(
 
     suspend fun getQuestionsForQuiz(quizId: String): Result<List<Question>> {
         val path = "quizzes/$quizId/questions"
+        val curated = SeedCatalog.questionsFor(quizId).orEmpty()
         return try {
             requireUserId()
             val snap = db.collection("quizzes").document(quizId)
@@ -308,21 +316,18 @@ class QuizRepository(
                 .get()
                 .await()
             val remoteQuestions = snap.toObjects(Question::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-            if (remoteQuestions.isNotEmpty()) {
-                Result.success(remoteQuestions)
+            val merged = if (remoteQuestions.isNotEmpty() && curated.isNotEmpty()) {
+                (remoteQuestions + curated).distinctBy { it.id }
+            } else if (remoteQuestions.isNotEmpty()) {
+                remoteQuestions
             } else {
-                val curated = SeedCatalog.questionsFor(quizId)
-                if (!curated.isNullOrEmpty()) {
-                    Result.success(curated)
-                } else {
-                    Result.success(emptyList())
-                }
+                curated
             }
+            Result.success(merged)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val curated = SeedCatalog.questionsFor(quizId)
-            if (!curated.isNullOrEmpty()) {
+            if (curated.isNotEmpty()) {
                 Result.success(curated)
             } else {
                 handleFirestoreError(e, OperationType.LIST, path)

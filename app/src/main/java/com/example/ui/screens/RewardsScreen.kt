@@ -83,7 +83,7 @@ fun RewardsScreen(
         BackHandler { onBack() }
     }
 
-    val availablePoints = (profile.totalPoints - settings.spentRewardPoints).coerceAtLeast(0L)
+    val availablePoints = (profile.totalPoints + settings.bonusPoints - settings.spentRewardPoints).coerceAtLeast(0L)
 
     RoyalCosmicBackground {
         Column(modifier = Modifier.fillMaxSize()) {

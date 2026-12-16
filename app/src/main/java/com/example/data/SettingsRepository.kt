@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -22,7 +23,11 @@ data class AppSettings(
     val dailyRemindersEnabled: Boolean = true,
     val achievementAlertsEnabled: Boolean = true,
     val redeemedRewards: Set<String> = emptySet(),
-    val spentRewardPoints: Long = 0L
+    val spentRewardPoints: Long = 0L,
+    val bonusPoints: Long = 0L,
+    val lastDailyBonusDate: String? = null,
+    val bookmarkedQuestionIds: Set<String> = emptySet(),
+    val preferredQuestionCount: Int = 10
 )
 
 class SettingsRepository(private val context: Context) {
@@ -35,6 +40,10 @@ class SettingsRepository(private val context: Context) {
         val ACHIEVEMENT_ALERTS = booleanPreferencesKey("achievement_alerts")
         val REDEEMED_REWARDS = stringSetPreferencesKey("redeemed_rewards")
         val SPENT_REWARD_POINTS = longPreferencesKey("spent_reward_points")
+        val BONUS_POINTS = longPreferencesKey("bonus_points")
+        val LAST_DAILY_BONUS_DATE = stringPreferencesKey("last_daily_bonus_date")
+        val BOOKMARKED_QUESTIONS = stringSetPreferencesKey("bookmarked_questions")
+        val PREFERRED_QUESTION_COUNT = intPreferencesKey("preferred_question_count")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -47,7 +56,11 @@ class SettingsRepository(private val context: Context) {
             dailyRemindersEnabled = prefs[Keys.DAILY_REMINDERS] ?: true,
             achievementAlertsEnabled = prefs[Keys.ACHIEVEMENT_ALERTS] ?: true,
             redeemedRewards = prefs[Keys.REDEEMED_REWARDS] ?: emptySet(),
-            spentRewardPoints = prefs[Keys.SPENT_REWARD_POINTS] ?: 0L
+            spentRewardPoints = prefs[Keys.SPENT_REWARD_POINTS] ?: 0L,
+            bonusPoints = prefs[Keys.BONUS_POINTS] ?: 0L,
+            lastDailyBonusDate = prefs[Keys.LAST_DAILY_BONUS_DATE],
+            bookmarkedQuestionIds = prefs[Keys.BOOKMARKED_QUESTIONS] ?: emptySet(),
+            preferredQuestionCount = (prefs[Keys.PREFERRED_QUESTION_COUNT] ?: 10).coerceIn(3, 50)
         )
     }
 
@@ -78,6 +91,40 @@ class SettingsRepository(private val context: Context) {
                 prefs[Keys.REDEEMED_REWARDS] = current + rewardId
                 prefs[Keys.SPENT_REWARD_POINTS] = (prefs[Keys.SPENT_REWARD_POINTS] ?: 0L) + cost
             }
+        }
+    }
+
+    suspend fun claimDailyBonus(todayDate: String, rewardAmount: Long): Boolean {
+        var claimed = false
+        context.settingsDataStore.edit { prefs ->
+            val lastDate = prefs[Keys.LAST_DAILY_BONUS_DATE]
+            if (lastDate != todayDate) {
+                prefs[Keys.LAST_DAILY_BONUS_DATE] = todayDate
+                prefs[Keys.BONUS_POINTS] = (prefs[Keys.BONUS_POINTS] ?: 0L) + rewardAmount
+                claimed = true
+            }
+        }
+        return claimed
+    }
+
+    suspend fun toggleBookmarkQuestion(questionId: String): Boolean {
+        var added = false
+        context.settingsDataStore.edit { prefs ->
+            val current = prefs[Keys.BOOKMARKED_QUESTIONS] ?: emptySet()
+            if (questionId in current) {
+                prefs[Keys.BOOKMARKED_QUESTIONS] = current - questionId
+                added = false
+            } else {
+                prefs[Keys.BOOKMARKED_QUESTIONS] = current + questionId
+                added = true
+            }
+        }
+        return added
+    }
+
+    suspend fun setPreferredQuestionCount(count: Int) {
+        context.settingsDataStore.edit {
+            it[Keys.PREFERRED_QUESTION_COUNT] = count.coerceIn(3, 50)
         }
     }
 }
