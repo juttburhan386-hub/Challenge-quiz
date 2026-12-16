@@ -23,11 +23,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Shuffle
@@ -640,7 +640,7 @@ fun CustomQuizStudioScreen(
                         if (myQuizzes.isEmpty()) {
                             item {
                                 EmptyStateView(
-                                    icon = Icons.Rounded.LibraryBooks,
+                                    icon = Icons.AutoMirrored.Rounded.LibraryBooks,
                                     title = "No custom published quizzes yet",
                                     subtitle = "Use Mix Builder on the first tab to build custom question sessions anytime across all 15 subjects!"
                                 )

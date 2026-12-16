@@ -286,9 +286,10 @@ fun SettingsScreen(
                                 icon = Icons.Rounded.Info,
                                 iconTint = Color(0xFFA78BFA),
                                 title = "About App",
+                                trailingText = "v${com.example.BuildConfig.VERSION_NAME}",
                                 onClick = {
-                                    legalDialogTitle = "About QuizMaster Pro"
-                                    legalDialogBody = "QuizMaster Pro is an interactive, cloud-synced learning platform offering 15 academic categories, 300+ verified questions, custom quiz lengths, practice mode with instant explanations, lifelines, rewards, and live global leaderboards."
+                                    legalDialogTitle = "About QuizMaster Pro v${com.example.BuildConfig.VERSION_NAME}"
+                                    legalDialogBody = "QuizMaster Pro (v${com.example.BuildConfig.VERSION_NAME}) is an interactive, cloud-synced learning platform offering 15 academic categories, 330+ verified questions, custom quiz lengths, practice mode with instant explanations, lifelines, rewards, and live global leaderboards."
                                 }
                             )
                             SettingsDivider()
